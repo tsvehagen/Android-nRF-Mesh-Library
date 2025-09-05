@@ -57,6 +57,15 @@ Bluetooth mesh specifications are available at
 
 ## How to include it in your own project
 
+#### Maven Central
+
+The library may be found on the Maven Central repository.
+Add it to your project by adding the following dependency:
+
+```groovy
+implementation 'no.nordicsemi.android:mesh:3.3.7'
+```
+
 #### Manual
 
 Clone this project and add *ble* module as a dependency to your project:

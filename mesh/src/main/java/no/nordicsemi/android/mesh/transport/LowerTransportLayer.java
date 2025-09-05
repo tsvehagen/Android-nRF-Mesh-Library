@@ -22,16 +22,18 @@
 
 package no.nordicsemi.android.mesh.transport;
 
-import no.nordicsemi.android.mesh.logger.MeshLogger;
 import android.util.SparseArray;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.VisibleForTesting;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-import androidx.annotation.NonNull;
-import androidx.annotation.VisibleForTesting;
 import no.nordicsemi.android.mesh.MeshManagerApi;
 import no.nordicsemi.android.mesh.control.BlockAcknowledgementMessage;
+import no.nordicsemi.android.mesh.control.HeartbeatMessage;
+import no.nordicsemi.android.mesh.logger.MeshLogger;
 import no.nordicsemi.android.mesh.opcodes.TransportLayerOpCodes;
 import no.nordicsemi.android.mesh.utils.ExtendedInvalidCipherTextException;
 import no.nordicsemi.android.mesh.utils.MeshAddress;
@@ -63,9 +65,6 @@ abstract class LowerTransportLayer extends UpperTransportLayer {
     private boolean mSegmentedControlAcknowledgementTimerStarted;
     private Integer mSegmentedControlBlockAck;
     private boolean mIncompleteTimerStarted;
-    private boolean mBlockAckSent;
-    private long mDuration;
-
     /**
      * Runnable for incomplete timer
      */
@@ -77,6 +76,8 @@ abstract class LowerTransportLayer extends UpperTransportLayer {
             mIncompleteTimerStarted = false;
         }
     };
+    private boolean mBlockAckSent;
+    private long mDuration;
 
     /**
      * Sets the lower transport layer callbacks
@@ -483,13 +484,37 @@ abstract class LowerTransportLayer extends UpperTransportLayer {
             MeshLogger.verbose(TAG, "Starting incomplete timer for src: " + MeshAddress.formatAddress(blockAckDst, false));
             initIncompleteTimer();
 
-            //Start acknowledgement calculation and timer only for messages directed to a unicast address.
+            // Start acknowledgement calculation and timer only for messages directed to a unicast address.
             if (MeshAddress.isValidUnicastAddress(dst)) {
                 // Calculate the initial block acknowledgement value
                 mSegmentedAccessBlockAck = BlockAcknowledgementMessage.calculateBlockAcknowledgement(null, segO);
                 //Start the block acknowledgement timer irrespective of which segment was received first
                 initSegmentedAccessAcknowledgementTimer(seqZero, ttl, blockAckSrc, blockAckDst, segN);
             }
+
+            // We need to ensure there could be an unsegmented message that could be sent as a
+            // segmented message i.e. segO = 0 and segN = 0. This will ensure the multi-segmented
+            // messages that may not arrive in order will be reassembled correctly or rather ignored.
+            if (segO == 0 && segN == 0) {
+                if (MeshAddress.isValidUnicastAddress(dst)) {
+                    mSegmentedAccessBlockAck = BlockAcknowledgementMessage.calculateBlockAcknowledgement(mSegmentedAccessBlockAck, segO);
+                    handleImmediateBlockAcks(seqZero, ttl, blockAckSrc, blockAckDst, segN);
+                } else {
+                    //We should cancel the incomplete timer since we have received all segments
+                    cancelIncompleteTimer();
+                }
+
+                final AccessMessage accessMessage = new AccessMessage();
+                accessMessage.setAszmic(szmic);
+                accessMessage.setSequenceNumber(MeshParserUtils.getSequenceNumberBytes(seqNumber));
+                accessMessage.setAkf(akf);
+                accessMessage.setAid(aid);
+                accessMessage.setSegmented(true);
+                final SparseArray<byte[]> segmentedMessages = segmentedAccessMessageMap.clone();
+                accessMessage.setLowerTransportAccessPdu(segmentedMessages);
+                return accessMessage;
+            }
+
         } else {
             //if the seqauth values are the same and the init complete timer has already started for a received segmented message, we need to restart the incomplete timer
             if (lastSeqAuth == seqAuth) {
@@ -792,6 +817,10 @@ abstract class LowerTransportLayer extends UpperTransportLayer {
             controlMessage.setTransportControlMessage(acknowledgement);
         }
 
+        if (opCode == TransportLayerOpCodes.HEARTBEAT_OPCODE) {
+            final HeartbeatMessage heartbeatMessage = new HeartbeatMessage(controlMessage);
+            controlMessage.setTransportControlMessage(heartbeatMessage);
+        }
     }
 
     /**
