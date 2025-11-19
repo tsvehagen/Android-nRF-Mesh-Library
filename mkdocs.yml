@@ -1,0 +1,35 @@
+site_name: Android nRF Mesh Library
+site_description: Developer documentation for the Android Bluetooth Mesh library by Nordic Semiconductor
+site_author: Nordic Semiconductor
+repo_name: Android-nRF-Mesh-Library
+repo_url: https://github.com/NordicSemiconductor/Android-nRF-Mesh-Library
+docs_dir: docs
+nav:
+  - Home: index.md
+  - Architecture: architecture.md
+  - Guides:
+      - Getting Started: guide/getting-started.md
+      - Provisioning: guide/provisioning.md
+      - Messaging & Models: guide/messaging.md
+  - API Reference:
+      - MeshManagerApi: api/mesh-manager.md
+      - Network Data Model: api/network-model.md
+      - Persistence Layer: api/persistence.md
+theme:
+  name: material
+  language: en
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.top
+defaults:
+  - scope:
+      path: ""
+      type: markdown
+    values:
+      toc: true
+markdown_extensions:
+  - admonition
+  - codehilite
+  - toc:
+      permalink: true
